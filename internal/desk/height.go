@@ -14,11 +14,11 @@ const (
 )
 
 // GoToHeight drives the desk to a target height in cm, polling until it arrives.
-func GoToHeight(cfg *config.Config, cm float64, forceCloud bool) (map[string]any, error) {
+func GoToHeight(cfg *config.Config, cm float64) (map[string]any, error) {
 	targetMM := int(cm * 10)
 
 	// Get initial status to determine current height and path.
-	statusPayload, err := GetStatus(cfg, forceCloud)
+	statusPayload, err := GetStatus(cfg)
 	if err != nil {
 		return nil, fmt.Errorf("height: initial status: %w", err)
 	}
@@ -53,8 +53,7 @@ func GoToHeight(cfg *config.Config, cm float64, forceCloud bool) (map[string]any
 		return nil, err
 	}
 
-	useCloud := forceCloud || path == "cloud"
-	if _, err := LanThenCloud(cfg, moveCommands, useCloud); err != nil {
+	if _, err := Send(cfg, moveCommands); err != nil {
 		return nil, fmt.Errorf("height: start movement: %w", err)
 	}
 
@@ -68,13 +67,13 @@ func GoToHeight(cfg *config.Config, cm float64, forceCloud bool) (map[string]any
 
 	defer func() {
 		// Always send stop, even if we error out.
-		_, _ = LanThenCloud(cfg, stopCommands, useCloud)
+		_, _ = Send(cfg, stopCommands)
 	}()
 
 	for time.Since(started) < heightTimeout {
 		time.Sleep(pollInterval)
 
-		sp, err := GetStatus(cfg, useCloud)
+		sp, err := GetStatus(cfg)
 		if err != nil {
 			cfg.Debug(fmt.Sprintf("height: poll error: %v", err))
 			continue

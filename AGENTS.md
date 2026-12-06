@@ -1,6 +1,6 @@
 # AGENTS.md — orro
 
-CLI for Tuya-based standing desks. Go 1.22+, native Tuya LAN protocol (v3.3/v3.4) and Cloud API.
+CLI for Tuya-based standing desks. Go 1.22+, native Tuya LAN protocol (v3.3/v3.4).
 
 ## Structure
 
@@ -19,11 +19,10 @@ internal/config/
   config.go          — Config struct, multi-layer loading (1Password → TOML → env → flags)
   config_test.go     — unit tests for config loading, redaction, file I/O
 internal/desk/
-  desk.go            — high-level desk ops: movement, LAN-then-cloud dispatch, status, presets
+  desk.go            — high-level desk ops: movement, LAN dispatch, status, presets
   desk_test.go       — movement command structure and height extraction tests
   height.go          — GoToHeight polling loop with tolerance and timeout
 internal/tuya/
-  cloud.go           — Tuya Cloud API client with HMAC-SHA256 signing
   lan.go             — Tuya LAN client: TCP, UDP discovery, v3.3/v3.4 auto-negotiation
   protocol.go        — AES-128-ECB, PKCS7, packet build/parse, session key derivation
   protocol_test.go   — crypto and packet roundtrip tests
@@ -44,7 +43,7 @@ make ci    # lint + test
 ## Key Design Decisions
 
 - **Single static binary** — no Python/pip/venv; ships via Homebrew or pre-built tarball
-- **LAN-first**: always try native Tuya LAN protocol before falling back to Cloud API
+- **LAN control**: native Tuya LAN protocol with device ID and local key
 - **Config layering**: CLI flags > env vars > TOML file > 1Password > defaults
 - **No async**: synchronous throughout; desk operations are inherently sequential
 - **DP codes are desk-specific**: defaults work for Orro desks; override via config for other Tuya `sjz` devices

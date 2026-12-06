@@ -1,10 +1,9 @@
-package desk_test
+package desk
 
 import (
 	"testing"
 
 	"github.com/yashiels/orro-cli/internal/config"
-	"github.com/yashiels/orro-cli/internal/desk"
 )
 
 func TestMovementCommands(t *testing.T) {
@@ -33,7 +32,7 @@ func TestMovementCommands(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.action+"_"+tt.target, func(t *testing.T) {
-			cmds, err := desk.MovementCommands(tt.action, cfg, tt.target)
+			cmds, err := MovementCommands(tt.action, cfg, tt.target)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("MovementCommands(%q) error = %v, wantErr = %v", tt.action, err, tt.wantErr)
 			}
@@ -46,7 +45,7 @@ func TestMovementCommands(t *testing.T) {
 
 func TestMovementCommandsUpStructure(t *testing.T) {
 	cfg := &config.Config{Presets: config.DefaultPresets}
-	cmds, err := desk.MovementCommands("up", cfg, "")
+	cmds, err := MovementCommands("up", cfg, "")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -63,7 +62,7 @@ func TestMovementCommandsUpStructure(t *testing.T) {
 
 func TestMovementCommandsStopNoWake(t *testing.T) {
 	cfg := &config.Config{Presets: config.DefaultPresets}
-	cmds, err := desk.MovementCommands("stop", cfg, "")
+	cmds, err := MovementCommands("stop", cfg, "")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -75,14 +74,14 @@ func TestMovementCommandsStopNoWake(t *testing.T) {
 	}
 }
 
-func TestCurrentHeightMMFromCloud(t *testing.T) {
+func TestCurrentHeightMMFromFlatLAN(t *testing.T) {
 	cfg := &config.Config{
 		LANDPs: config.DefaultLANDPs,
 	}
 	status := map[string]any{
-		"height_display": float64(1100),
+		"152": float64(1100),
 	}
-	h, ok := desk.CurrentHeightMM(status, cfg, "cloud")
+	h, ok := CurrentHeightMM(status, cfg, "lan")
 	if !ok {
 		t.Fatal("expected height to be found")
 	}
@@ -103,7 +102,7 @@ func TestCurrentHeightMMFromLAN(t *testing.T) {
 			"152": float64(950),
 		},
 	}
-	h, ok := desk.CurrentHeightMM(status, cfg, "lan")
+	h, ok := CurrentHeightMM(status, cfg, "lan")
 	if !ok {
 		t.Fatal("expected height to be found in LAN status")
 	}
@@ -112,16 +111,16 @@ func TestCurrentHeightMMFromLAN(t *testing.T) {
 	}
 }
 
-func TestAnnotateHeightCloud(t *testing.T) {
+func TestAnnotateHeightFlatLAN(t *testing.T) {
 	cfg := &config.Config{LANDPs: config.DefaultLANDPs}
 	result := map[string]any{
-		"path": "cloud",
+		"path": "lan",
 		"status": map[string]any{
-			"height_display": float64(1100),
+			"152": float64(1100),
 		},
 	}
 
-	desk.AnnotateHeight(result, cfg)
+	AnnotateHeight(result, cfg)
 
 	if result["height_mm"] != 1100 {
 		t.Errorf("height_mm = %v, want 1100", result["height_mm"])
@@ -143,7 +142,7 @@ func TestAnnotateHeightLAN(t *testing.T) {
 		},
 	}
 
-	desk.AnnotateHeight(result, cfg)
+	AnnotateHeight(result, cfg)
 
 	if result["height_mm"] != 1100 {
 		t.Errorf("height_mm = %v, want 1100", result["height_mm"])
@@ -156,13 +155,13 @@ func TestAnnotateHeightLAN(t *testing.T) {
 func TestAnnotateHeightUnavailable(t *testing.T) {
 	cfg := &config.Config{LANDPs: config.DefaultLANDPs}
 	result := map[string]any{
-		"path": "cloud",
+		"path": "lan",
 		"status": map[string]any{
 			"child_lock": false,
 		},
 	}
 
-	desk.AnnotateHeight(result, cfg)
+	AnnotateHeight(result, cfg)
 
 	if _, ok := result["height_cm"]; ok {
 		t.Error("height_cm should not be set when height is unavailable")
@@ -177,8 +176,17 @@ func TestCurrentHeightMMNotPresent(t *testing.T) {
 	status := map[string]any{
 		"child_lock": false,
 	}
-	_, ok := desk.CurrentHeightMM(status, cfg, "cloud")
+	_, ok := CurrentHeightMM(status, cfg, "lan")
 	if ok {
 		t.Error("expected height not found, but got ok=true")
+	}
+}
+
+func TestDecodeMemoryHeights(t *testing.T) {
+	heights := decodeMemoryHeights("AvgDOQReAvg=")
+	for slot, want := range map[string]int{"mem1": 760, "mem2": 825, "mem3": 1118, "mem4": 760} {
+		if heights[slot] != want {
+			t.Errorf("%s = %d, want %d", slot, heights[slot], want)
+		}
 	}
 }

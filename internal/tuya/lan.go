@@ -17,6 +17,11 @@ import (
 	"github.com/yashiels/orro-cli/internal/config"
 )
 
+type Command struct {
+	Code  string `json:"code"`
+	Value any    `json:"value"`
+}
+
 const (
 	lanPort       = 6668
 	discoverPort  = 6666 // UDP discovery (v3.3)

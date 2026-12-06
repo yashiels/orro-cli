@@ -81,8 +81,8 @@ func TestConfigInitTemplate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("config init failed: %v\n%s", err, out)
 	}
-	if !strings.Contains(string(out), "endpoint") {
-		t.Errorf("config init template missing 'endpoint': %s", out)
+	if !strings.Contains(string(out), "device_id") {
+		t.Errorf("config init template missing 'device_id': %s", out)
 	}
 }
 

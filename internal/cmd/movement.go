@@ -63,7 +63,7 @@ func makeMovement(action string) func(*cobra.Command, []string) error {
 		if err != nil {
 			return err
 		}
-		result, err := desk.LanThenCloud(cfg, commands, flagCloud)
+		result, err := desk.Send(cfg, commands)
 		if err != nil {
 			return err
 		}
@@ -82,7 +82,7 @@ func runGoto(_ *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	result, err := desk.LanThenCloud(cfg, commands, flagCloud)
+	result, err := desk.Send(cfg, commands)
 	if err != nil {
 		return err
 	}

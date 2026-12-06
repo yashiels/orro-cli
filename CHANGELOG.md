@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Remove Tuya IoT OpenAPI credentials and fallback, including `--cloud`.
+- Presets read LAN status; device memory heights may be unavailable. `raw.memory_height_dp` is removed.
+- Merge #27 and #28 before tagging a release; release dispatches the Homebrew tap update.
+
 ## 0.3.0 — 2026-08-26
 
 ### Fixed

@@ -35,7 +35,7 @@ func runHeight(_ *cobra.Command, args []string) error {
 	}
 	cfg.Info(fmt.Sprintf("driving to %.1f cm…", cm))
 
-	result, err := desk.GoToHeight(cfg, cm, flagCloud)
+	result, err := desk.GoToHeight(cfg, cm)
 	if err != nil {
 		return err
 	}

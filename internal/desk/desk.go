@@ -49,122 +49,62 @@ func MovementCommands(action string, cfg *config.Config, target string) ([]tuya.
 	}
 }
 
-// ──────────────────────────────────────────────
-// LAN-then-cloud dispatch
-// ──────────────────────────────────────────────
-
-// LanThenCloud tries LAN first, falls back to Cloud. Returns {"path","result",...}.
-func LanThenCloud(cfg *config.Config, commands []tuya.Command, forceCloud bool) (map[string]any, error) {
-	if !forceCloud {
-		lan, err := tuya.NewLAN(cfg)
-		if err == nil {
-			defer lan.Close()
-			if sendErr := lan.SendCodes(commands); sendErr == nil {
-				return map[string]any{"path": "lan", "result": "ok"}, nil
-			} else {
-				cfg.Debug(fmt.Sprintf("lan send failed (%v), falling back to cloud", sendErr))
-			}
-		} else {
-			cfg.Debug(fmt.Sprintf("lan unavailable (%v), using cloud", err))
-		}
-	}
-
-	cloud := tuya.NewCloud(cfg)
-	result, err := cloud.Send(commands)
+func Send(cfg *config.Config, commands []tuya.Command) (map[string]any, error) {
+	lan, err := tuya.NewLAN(cfg)
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"path": "cloud", "result": result}, nil
+	defer lan.Close()
+	if err := lan.SendCodes(commands); err != nil {
+		return nil, err
+	}
+	return map[string]any{"path": "lan", "result": "ok"}, nil
 }
 
-// GetStatus fetches desk status, preferring LAN when available.
-func GetStatus(cfg *config.Config, forceCloud bool) (map[string]any, error) {
-	if !forceCloud {
-		lan, err := tuya.NewLAN(cfg)
-		if err == nil {
-			defer lan.Close()
-			status, statusErr := lan.Status()
-			if statusErr == nil {
-				return map[string]any{
-					"path":    "lan",
-					"ip":      lan.IP(),
-					"version": lan.Version(),
-					"status":  status,
-				}, nil
-			}
-			cfg.Debug(fmt.Sprintf("lan status failed (%v), falling back to cloud", statusErr))
-		} else {
-			cfg.Debug(fmt.Sprintf("lan unavailable (%v), using cloud", err))
-		}
-	}
-
-	cloud := tuya.NewCloud(cfg)
-	status, err := cloud.Status()
+func GetStatus(cfg *config.Config) (map[string]any, error) {
+	lan, err := tuya.NewLAN(cfg)
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"path": "cloud", "status": status}, nil
+	defer lan.Close()
+	status, err := lan.Status()
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"path": "lan", "ip": lan.IP(), "version": lan.Version(), "status": status}, nil
 }
 
-// GetPresets fetches preset/memory data from the Cloud shadow properties.
 func GetPresets(cfg *config.Config) (map[string]any, error) {
-	cloud := tuya.NewCloud(cfg)
-	props, err := cloud.Properties()
+	result, err := GetStatus(cfg)
 	if err != nil {
 		return nil, err
 	}
-
-	memHeightProp := props["memory_height"]
-	var rawMemHeight string
-	if memHeightProp != nil {
-		rawMemHeight, _ = memHeightProp["value"].(string)
+	status := extractStatus(result)
+	if dps, ok := status["dps"].(map[string]any); ok {
+		status = dps
 	}
-	memHeights := decodeMemoryHeights(rawMemHeight)
-
-	var currentHeight any
-	if p := props["height_display"]; p != nil {
-		currentHeight = p["value"]
-	}
-
-	var currentHeightCM any
-	if h, ok := currentHeight.(float64); ok {
-		currentHeightCM = h / 10
-	}
-
-	var memLoc any
-	if p := props["memory_location"]; p != nil {
-		memLoc = p["value"]
-	}
-
-	deviceCM := make(map[string]float64, len(memHeights))
-	for k, v := range memHeights {
+	rawHeight, _ := status[fmt.Sprint(cfg.LANDPs["memory_height"])].(string)
+	heights := decodeMemoryHeights(rawHeight)
+	deviceCM := make(map[string]float64, len(heights))
+	for k, v := range heights {
 		deviceCM[k] = float64(v) / 10
 	}
-
-	raw := map[string]any{}
-	if memHeightProp != nil {
-		raw["memory_height"] = memHeightProp["value"]
-		raw["memory_height_dp"] = memHeightProp["dp_id"]
+	var heightMM, heightCM any
+	if h, ok := CurrentHeightMM(status, cfg, "lan"); ok {
+		heightMM = h
+		heightCM = float64(h) / 10
 	}
-	if p := props["memory_location"]; p != nil {
-		raw["memory_location_dp"] = p["dp_id"]
+	if rawHeight == "" {
+		cfg.Info("device memory heights unavailable over LAN")
 	}
-
 	return map[string]any{
-		"configured":        cfg.Presets,
-		"device":            memHeights,
-		"device_cm":         deviceCM,
-		"current_height_mm": currentHeight,
-		"current_height_cm": currentHeightCM,
-		"memory_location":   memLoc,
-		"raw":               raw,
+		"configured": cfg.Presets, "device": heights, "device_cm": deviceCM,
+		"current_height_mm": heightMM, "current_height_cm": heightCM,
+		"memory_location": status[fmt.Sprint(cfg.LANDPs["memory_location"])],
+		"raw":             map[string]any{"memory_height": rawHeight},
 	}, nil
 }
 
-// AnnotateHeight decodes the desk height from a GetStatus result and adds
-// labelled "height_mm" and "height_cm" fields, so that status output is the
-// same regardless of whether the LAN or cloud transport was used. It relies on
-// CurrentHeightMM for decoding and is a no-op when the height is unavailable.
 func AnnotateHeight(result map[string]any, cfg *config.Config) {
 	path, _ := result["path"].(string)
 	status, ok := result["status"].(map[string]any)
@@ -178,24 +118,12 @@ func AnnotateHeight(result map[string]any, cfg *config.Config) {
 }
 
 // CurrentHeightMM extracts the current height in mm from a status map.
-// path is "lan" or "cloud".
 func CurrentHeightMM(status map[string]any, cfg *config.Config, path string) (int, bool) {
-	var raw any
-	if path == "lan" {
-		dpNum := cfg.LANDPs["height_display"]
-		// LAN status dps are keyed by string DP number or nested under "dps".
-		dps, hasDPS := status["dps"].(map[string]any)
-		if hasDPS {
-			raw = dps[fmt.Sprintf("%d", dpNum)]
-		} else {
-			raw = status[fmt.Sprintf("%d", dpNum)]
-			if raw == nil {
-				raw = status["height_display"]
-			}
-		}
-	} else {
-		raw = status["height_display"]
+	dpNum := cfg.LANDPs["height_display"]
+	if dps, ok := status["dps"].(map[string]any); ok {
+		status = dps
 	}
+	raw := status[fmt.Sprint(dpNum)]
 
 	if raw == nil {
 		return 0, false

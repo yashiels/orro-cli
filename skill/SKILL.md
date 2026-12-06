@@ -1,11 +1,11 @@
 ---
 name: orro
-description: Control an Orro (Tuya-based) standing desk from the terminal — move up/down, stop, recall sit/stand memory presets, drive to an exact height, and read status. LAN-first with Tuya Cloud fallback.
+description: Control an Orro (Tuya-based) standing desk from the terminal — move up/down, stop, recall sit/stand memory presets, drive to an exact height, and read status. Native Tuya LAN control.
 ---
 
 # orro
 
-CLI for controlling Orro and other Tuya-based standing desks. It talks the native Tuya LAN protocol (v3.3/v3.4) directly for sub-second local control, and falls back to the Tuya Cloud API when the desk is unreachable over the LAN. It can move the desk up/down, stop movement, recall memory-slot presets (sit/stand/mem1–mem4), drive to an exact height in centimetres, and report the current height, connection path, and protocol.
+CLI for controlling Orro and other Tuya-based standing desks. It talks the native Tuya LAN protocol (v3.3/v3.4) directly for sub-second local control. It can move the desk up/down, stop movement, recall memory-slot presets (sit/stand/mem1–mem4), drive to an exact height in centimetres, and report the current height, connection path, and protocol.
 
 ## Install
 
@@ -19,7 +19,7 @@ Single static Go binary — no Python/pip/venv runtime. After install, `orro` is
 
 Config is resolved in priority order (highest wins):
 
-1. CLI flags (`--cloud`, `--config`, …)
+1. CLI flags (`--config`, …)
 2. Environment variables (`ORRO_*`)
 3. TOML config file (`~/.config/orro/config.toml`)
 4. 1Password vault (`OpenClaw` → item `Tuya IoT Platform`)
@@ -32,12 +32,9 @@ Interactive setup: `orro config init` walks through credentials and writes the f
 Example `config.toml`:
 
 ```toml
-endpoint = "https://openapi.tuyaeu.com"
-access_id = "your_access_id"
-access_secret = "your_access_secret"
 device_id = "your_device_id"
 
-# Optional — required for LAN-first control
+# Required for LAN control
 local_key = "your_local_key"
 lan_ip = "192.168.10.95"
 lan_version = "3.4"
@@ -49,13 +46,10 @@ stand = "mem3"
 
 ## Credentials
 
-Tuya IoT Platform credentials are required (get them from a Cloud Project at iot.tuya.com — subscribe to IoT Core + Authorization Token Management, link your SmartLife account):
+Device ID and local key are required for LAN control:
 
 | Key             | Purpose                                                    | Required            |
 |-----------------|------------------------------------------------------------|---------------------|
-| `endpoint`      | Regional Tuya API endpoint (e.g. `openapi.tuyaeu.com`)     | Cloud path          |
-| `access_id`     | Tuya Access ID                                             | Cloud path          |
-| `access_secret` | Tuya Access Secret                                         | Cloud path          |
 | `device_id`     | Desk's Tuya device ID                                      | Yes                 |
 | `local_key`     | Device local encryption key                               | LAN path            |
 | `lan_ip`        | Device LAN IP (else UDP discovery on 6666/6667)           | LAN path (optional) |
@@ -65,9 +59,6 @@ Environment variables (each maps to the matching config field):
 
 | Variable             | Field           |
 |----------------------|-----------------|
-| `ORRO_ENDPOINT`      | `endpoint`      |
-| `ORRO_ACCESS_ID`     | `access_id`     |
-| `ORRO_ACCESS_SECRET` | `access_secret` |
 | `ORRO_DEVICE_ID`     | `device_id`     |
 | `ORRO_LOCAL_KEY`     | `local_key`     |
 | `ORRO_LAN_IP`        | `lan_ip`        |
@@ -76,7 +67,7 @@ Environment variables (each maps to the matching config field):
 
 Advanced JSON overrides: `ORRO_LAN_DP_MAP` (JSON of DP codes) and `ORRO_PRESETS` (JSON of preset→slot mappings). DP-code defaults are tuned for Orro desks (Tuya category `sjz`).
 
-**1Password**: when the `op` CLI is installed and signed in, credentials are read automatically from vault `OpenClaw`, item `Tuya IoT Platform` (fields: `API Endpoint`, `Access ID`, `Access Secret`, `Device ID`, `Local Key`, `LAN IP`, `LAN Version`, `LAN DP Map`, `Presets`). No config file needed in that case.
+**1Password**: when the `op` CLI is installed and signed in, credentials are read automatically from vault `OpenClaw`, item `Tuya IoT Platform` (fields: `Device ID`, `Local Key`, `LAN IP`, `LAN Version`, `LAN DP Map`, `Presets`). No config file needed in that case.
 
 ## Commands
 
@@ -108,7 +99,6 @@ Advanced JSON overrides: `ORRO_LAN_DP_MAP` (JSON of DP codes) and `ORRO_PRESETS`
 | `orro config path` | Print the config file path in use                           |
 | `orro config set`  | Write individual config values (see flags below)            |
 
-`orro config set` flags: `--endpoint`, `--access-id`, `--access-secret`, `--device-id`, `--local-key`, `--lan-ip`, `--lan-version`.
 
 ### Global flags
 
@@ -116,7 +106,6 @@ Advanced JSON overrides: `ORRO_LAN_DP_MAP` (JSON of DP codes) and `ORRO_PRESETS`
 |-------------------|------------------------------------------------------|
 | `--output <fmt>`  | `table` (default) or `json`                          |
 | `--json`          | Shorthand for `--output json`                        |
-| `--cloud`         | Force Tuya Cloud API instead of LAN-first            |
 | `--verbose`, `-v` | Print debug info (connection steps) to stderr        |
 | `--quiet`, `-q`   | Suppress info banners                                |
 | `--config <path>` | Use a custom config file path                        |
@@ -145,14 +134,12 @@ orro stand              # recall stand preset (default mem3)
 orro height 110         # drive to 110 cm, then auto-stop
 orro sit                # recall sit preset (default mem1)
 
-# Force the cloud path if LAN is unreachable
-orro status --cloud
 ```
 
 ## Notes
 
 - macOS 15+ local-network privacy can silently deny terminal binaries (TCC): the signature is `no route to host` on every protocol version while `nc` to port 6668 succeeds and tcpdump shows zero packets leaving on a failing connect. That is not routing; fix it in System Settings > Privacy & Security > Local Network, or `tccutil reset LocalNetwork` to re-trigger the allow prompt. Verify with `orro status --verbose` reaching `path: lan`.
-- LAN-first: `orro` tries the native Tuya LAN protocol (TCP 6668) first, then falls back to the Tuya Cloud REST API automatically. `--cloud` skips the LAN attempt entirely. LAN requires `local_key` + `lan_version` (and `lan_ip`, or UDP discovery on 6666/6667).
+- LAN control requires `local_key` and `lan_version`, plus `lan_ip` or UDP discovery.
 - Config format is TOML (not YAML).
 - Commands exit non-zero on error and print a human-readable message to stderr.
 - Not affiliated with Orro or Tuya; works with most Tuya `sjz`-category standing desks via DP-code overrides.

@@ -1,4 +1,4 @@
-// Package tuya implements the Tuya LAN and Cloud protocol primitives.
+// Package tuya implements the Tuya LAN protocol primitives.
 package tuya
 
 import (

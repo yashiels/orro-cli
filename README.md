@@ -13,7 +13,7 @@
 ## Features
 
 - **Single static binary** — no Python runtime, virtualenv, or pip required; ships via Homebrew
-- **LAN-first, cloud fallback** — sub-second local control via native Tuya protocol; automatic fallback to the Tuya Cloud API when LAN is unreachable
+- **LAN control** — local control via the native Tuya protocol
 - **Tuya v3.3 + v3.4 native** — implements AES-128-ECB and HMAC-SHA256 session negotiation directly; no tinytuya dependency
 - **Exact height targeting** — `orro height 110` drives the desk to 110 cm and stops; no manual hold required
 - **Memory presets** — `orro sit` / `orro stand` recall named slots; `orro goto mem2` hits any slot directly
@@ -116,9 +116,6 @@ orro height 110
 `orro config set` flags:
 
 ```
---endpoint        Tuya API endpoint URL
---access-id       Tuya Access ID
---access-secret   Tuya Access Secret
 --device-id       Tuya device ID
 --local-key       Device local encryption key (required for LAN)
 --lan-ip          Device LAN IP address
@@ -131,7 +128,6 @@ orro height 110
 |-------------------------|-----------------------------------------------------------|
 | `--output table\|json`  | Output format — `table` (human) or `json` (machine)      |
 | `--json`                | Shorthand alias for `--output json`                       |
-| `--cloud`               | Skip LAN and use Tuya Cloud API directly                  |
 | `--verbose`, `-v`       | Print debug information (connection steps, raw responses) |
 | `--quiet`, `-q`         | Suppress informational banners                            |
 | `--config <path>`       | Use a custom config file path                             |
@@ -145,7 +141,7 @@ orro height 110
 
 Settings are resolved in this order (highest wins):
 
-1. CLI flags (`--cloud`, `--config`, etc.)
+1. CLI flags (`--config`, etc.)
 2. Environment variables (`ORRO_*`)
 3. TOML config file (`~/.config/orro/config.toml`)
 4. 1Password vault (`OpenClaw` → `Tuya IoT Platform`)
@@ -157,12 +153,9 @@ Default location: `~/.config/orro/config.toml` (created with `0600` permissions)
 Override with `ORRO_CONFIG` or `--config <path>`.
 
 ```toml
-endpoint = "https://openapi.tuyaeu.com"
-access_id = "your_access_id"
-access_secret = "your_access_secret"
 device_id = "your_device_id"
 
-# Optional — required for LAN-first control
+# Required for LAN control
 local_key = "your_local_key"
 lan_ip = "192.168.10.95"
 lan_version = "3.4"
@@ -176,9 +169,6 @@ stand = "mem3"
 
 | Variable             | Config field     |
 |----------------------|------------------|
-| `ORRO_ENDPOINT`      | `endpoint`       |
-| `ORRO_ACCESS_ID`     | `access_id`      |
-| `ORRO_ACCESS_SECRET` | `access_secret`  |
 | `ORRO_DEVICE_ID`     | `device_id`      |
 | `ORRO_LOCAL_KEY`     | `local_key`      |
 | `ORRO_LAN_IP`        | `lan_ip`         |
@@ -193,9 +183,6 @@ When the `op` CLI is installed and signed in, `orro` reads credentials automatic
 
 | 1Password field  | Config field     |
 |------------------|------------------|
-| `API Endpoint`   | `endpoint`       |
-| `Access ID`      | `access_id`      |
-| `Access Secret`  | `access_secret`  |
 | `Device ID`      | `device_id`      |
 | `Local Key`      | `local_key`      |
 | `LAN IP`         | `lan_ip`         |
@@ -207,24 +194,17 @@ No config file is needed when 1Password is configured.
 
 ---
 
-## Getting Tuya Credentials
+## Getting device credentials
 
-1. Add your desk to the **Tuya Smart** or **SmartLife** mobile app.
-2. Create a free account at [iot.tuya.com](https://iot.tuya.com) and create a **Cloud Project**.
-3. Subscribe to the **IoT Core** and **Authorization Token Management** APIs.
-4. Under **Devices → Link Tuya App Account**, link your SmartLife account.
-5. Note your **Access ID**, **Access Secret**, and **API Endpoint** (choose the region closest to you).
-6. In the device list, find your desk's **Device ID**; its **Local Key** appears in the device details panel.
-
-> **Tip:** `orro config init` walks through all of this interactively and writes the file for you.
+Set your desk device ID and local key with `orro config init`. Keep these credentials private.
 
 ---
 
 ## How It Works
 
-### LAN-first, cloud fallback
+### LAN control
 
-`orro` connects directly to your desk over TCP port 6668 using the Tuya LAN protocol. LAN control requires `local_key` and `lan_ip` in config and is dramatically faster (sub-100 ms vs ~800 ms for cloud). When LAN is unreachable, `orro` falls back to the Tuya Cloud REST API automatically. Use `--cloud` to skip the LAN attempt entirely.
+`orro` connects directly to the desk on TCP port 6668 using its device ID and local key. A failed LAN connection returns an error. Device memory heights may be unavailable over LAN.
 
 ### Tuya LAN protocol
 
@@ -233,10 +213,6 @@ The LAN path implements the Tuya binary protocol directly:
 - **v3.3** — AES-128-ECB encrypted JSON with CRC32 packet checksum
 - **v3.4** — session key negotiation (3-message exchange), then AES-128-ECB with HMAC-SHA256 packet authentication
 - **UDP discovery** — listens on ports 6666/6667 for device broadcasts when no `lan_ip` is configured
-
-### Tuya Cloud API
-
-The cloud path uses Tuya's OpenAPI with HMAC-SHA256 request signing. All calls go to the regional endpoint you configure (`openapi.tuyaeu.com` for EU, `openapi.tuyaus.com` for US, etc.).
 
 ### Height targeting
 

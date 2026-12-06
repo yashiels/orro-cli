@@ -11,7 +11,6 @@ import (
 )
 
 var (
-	flagCloud   bool
 	flagOutput  string
 	flagJSON    bool
 	flagVerbose bool
@@ -24,8 +23,7 @@ var rootCmd = &cobra.Command{
 	Short: "Control your Tuya-based standing desk from the terminal",
 	Long: `orro — Control your Tuya-based standing desk from the terminal.
 
-LAN-first control via the Tuya protocol with automatic fallback to the
-Tuya Cloud API when the desk is unreachable over the local network.`,
+Local control via the native Tuya LAN protocol.`,
 	Version:       config.Version,
 	SilenceErrors: true,
 	SilenceUsage:  true,
@@ -37,8 +35,6 @@ func Execute() error {
 }
 
 func init() {
-	rootCmd.PersistentFlags().BoolVar(&flagCloud, "cloud", false,
-		"force Tuya Cloud API instead of LAN-first")
 	rootCmd.PersistentFlags().StringVar(&flagOutput, "output", "table",
 		"output format: table (default) or json")
 	rootCmd.PersistentFlags().BoolVar(&flagJSON, "json", false,

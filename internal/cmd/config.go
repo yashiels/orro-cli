@@ -15,11 +15,8 @@ import (
 const configTemplate = `# orro config — ~/.config/orro/config.toml
 # Uncomment and fill in your values.
 
-endpoint = "https://openapi.tuyaeu.com"
-access_id = "your_access_id"
-access_secret = "your_access_secret"
 device_id = "your_device_id"
-# local_key = "your_local_key"
+local_key = "your_local_key"
 # lan_ip = "192.168.10.95"
 # lan_version = "3.4"
 
@@ -63,22 +60,16 @@ var configInitCmd = &cobra.Command{
 
 // config set flags
 var (
-	setEndpoint     string
-	setAccessID     string
-	setAccessSecret string
-	setDeviceID     string
-	setLocalKey     string
-	setLANIP        string
-	setLANVersion   string
+	setDeviceID   string
+	setLocalKey   string
+	setLANIP      string
+	setLANVersion string
 )
 
 func init() {
 	rootCmd.AddCommand(configCmd)
 	configCmd.AddCommand(configShowCmd, configPathCmd, configSetCmd, configInitCmd)
 
-	configSetCmd.Flags().StringVar(&setEndpoint, "endpoint", "", "Tuya API endpoint URL")
-	configSetCmd.Flags().StringVar(&setAccessID, "access-id", "", "Tuya Access ID")
-	configSetCmd.Flags().StringVar(&setAccessSecret, "access-secret", "", "Tuya Access Secret")
 	configSetCmd.Flags().StringVar(&setDeviceID, "device-id", "", "Tuya Device ID")
 	configSetCmd.Flags().StringVar(&setLocalKey, "local-key", "", "device local encryption key")
 	configSetCmd.Flags().StringVar(&setLANIP, "lan-ip", "", "device LAN IP address")
@@ -110,15 +101,6 @@ func runConfigPath(_ *cobra.Command, _ []string) error {
 
 func runConfigSet(_ *cobra.Command, _ []string) error {
 	values := map[string]any{}
-	if setEndpoint != "" {
-		values["endpoint"] = setEndpoint
-	}
-	if setAccessID != "" {
-		values["access_id"] = setAccessID
-	}
-	if setAccessSecret != "" {
-		values["access_secret"] = setAccessSecret
-	}
 	if setDeviceID != "" {
 		values["device_id"] = setDeviceID
 	}
@@ -132,7 +114,7 @@ func runConfigSet(_ *cobra.Command, _ []string) error {
 		values["lan_version"] = setLANVersion
 	}
 	if len(values) == 0 {
-		return cmdError("no values specified — use flags like --endpoint, --device-id, etc.")
+		return cmdError("no values specified — use flags like --device-id, --local-key, etc.")
 	}
 
 	path, err := config.WriteConfigFile(values, flagConfig)
@@ -161,11 +143,8 @@ func interactiveConfigInit() error {
 		defaultValue string
 	}
 	prompts := []prompt{
-		{"endpoint", "Tuya API endpoint", "https://openapi.tuyaeu.com"},
-		{"access_id", "Access ID", ""},
-		{"access_secret", "Access Secret", ""},
 		{"device_id", "Device ID", ""},
-		{"local_key", "Local Key (optional, Enter to skip)", ""},
+		{"local_key", "Local Key", ""},
 		{"lan_ip", "LAN IP (optional, Enter to skip)", ""},
 		{"lan_version", "LAN protocol version (optional)", "3.4"},
 	}

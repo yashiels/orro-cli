@@ -34,6 +34,7 @@ var DefaultLANDPs = map[string]int{
 	"move_down":       151,
 	"height_display":  152,
 	"memory_location": 155,
+	"memory_height":   159,
 }
 
 // DefaultPresets maps friendly names to device memory slots.
@@ -44,22 +45,18 @@ var DefaultPresets = map[string]string{
 
 // SecretFields are redacted in config show output.
 var SecretFields = map[string]bool{
-	"access_secret": true,
-	"local_key":     true,
+	"local_key": true,
 }
 
 // fileConfig mirrors the TOML file structure for unmarshalling.
 type fileConfig struct {
-	Endpoint     string            `toml:"endpoint"`
-	AccessID     string            `toml:"access_id"`
-	AccessSecret string            `toml:"access_secret"`
-	DeviceID     string            `toml:"device_id"`
-	LocalKey     string            `toml:"local_key"`
-	LANIP        string            `toml:"lan_ip"`
-	LANVersion   string            `toml:"lan_version"`
-	LANDPs       map[string]int    `toml:"lan_dps"`
-	Presets      map[string]string `toml:"presets"`
-	OP           opSection         `toml:"op"`
+	DeviceID   string            `toml:"device_id"`
+	LocalKey   string            `toml:"local_key"`
+	LANIP      string            `toml:"lan_ip"`
+	LANVersion string            `toml:"lan_version"`
+	LANDPs     map[string]int    `toml:"lan_dps"`
+	Presets    map[string]string `toml:"presets"`
+	OP         opSection         `toml:"op"`
 }
 
 type opSection struct {
@@ -69,15 +66,12 @@ type opSection struct {
 
 // Config holds the fully resolved runtime configuration.
 type Config struct {
-	Endpoint     string
-	AccessID     string
-	AccessSecret string
-	DeviceID     string
-	LocalKey     string
-	LANIP        string
-	LANVersion   string
-	LANDPs       map[string]int
-	Presets      map[string]string
+	DeviceID   string
+	LocalKey   string
+	LANIP      string
+	LANVersion string
+	LANDPs     map[string]int
+	Presets    map[string]string
 
 	// Runtime flags — not persisted.
 	Verbose bool
@@ -101,8 +95,6 @@ func (c *Config) Info(msg string) {
 // ToMap returns a plain map of config values, optionally redacting secrets.
 func (c *Config) ToMap(redact bool) map[string]any {
 	m := map[string]any{
-		"endpoint":    c.Endpoint,
-		"access_id":   c.AccessID,
 		"device_id":   c.DeviceID,
 		"local_key":   orNA(c.LocalKey),
 		"lan_ip":      orNA(c.LANIP),
@@ -110,18 +102,8 @@ func (c *Config) ToMap(redact bool) map[string]any {
 		"lan_dps":     c.LANDPs,
 		"presets":     c.Presets,
 	}
-	if redact {
-		if c.AccessSecret != "" {
-			m["access_secret"] = "***"
-		} else {
-			m["access_secret"] = ""
-		}
-		if c.LocalKey != "" {
-			m["local_key"] = "***"
-		}
-	} else {
-		m["access_secret"] = c.AccessSecret
-		m["local_key"] = c.LocalKey
+	if redact && c.LocalKey != "" {
+		m["local_key"] = "***"
 	}
 	return m
 }
@@ -196,10 +178,8 @@ func Load(opts LoadOptions) (*Config, error) {
 	if opts.RequireCredentials {
 		var missing []string
 		for _, pair := range [][2]string{
-			{"endpoint", cfg.Endpoint},
-			{"access_id", cfg.AccessID},
-			{"access_secret", cfg.AccessSecret},
 			{"device_id", cfg.DeviceID},
+			{"local_key", cfg.LocalKey},
 		} {
 			if pair[1] == "" {
 				missing = append(missing, pair[0])
@@ -223,13 +203,10 @@ func applyFromOP(cfg *Config, vault, item string) error {
 	}
 
 	fields := map[string]*string{
-		"API Endpoint":  &cfg.Endpoint,
-		"Access ID":     &cfg.AccessID,
-		"Access Secret": &cfg.AccessSecret,
-		"Device ID":     &cfg.DeviceID,
-		"Local Key":     &cfg.LocalKey,
-		"LAN IP":        &cfg.LANIP,
-		"LAN Version":   &cfg.LANVersion,
+		"Device ID":   &cfg.DeviceID,
+		"Local Key":   &cfg.LocalKey,
+		"LAN IP":      &cfg.LANIP,
+		"LAN Version": &cfg.LANVersion,
 	}
 
 	for opField, ptr := range fields {
@@ -287,15 +264,6 @@ func applyFromFile(cfg *Config, path string) error {
 		return fmt.Errorf("parse %s: %w", path, err)
 	}
 
-	if fc.Endpoint != "" {
-		cfg.Endpoint = fc.Endpoint
-	}
-	if fc.AccessID != "" {
-		cfg.AccessID = fc.AccessID
-	}
-	if fc.AccessSecret != "" {
-		cfg.AccessSecret = fc.AccessSecret
-	}
 	if fc.DeviceID != "" {
 		cfg.DeviceID = fc.DeviceID
 	}
@@ -335,13 +303,10 @@ func applyFromFile(cfg *Config, path string) error {
 // applyFromEnv reads ORRO_* environment variables.
 func applyFromEnv(cfg *Config) {
 	pairs := map[string]*string{
-		"ORRO_ENDPOINT":      &cfg.Endpoint,
-		"ORRO_ACCESS_ID":     &cfg.AccessID,
-		"ORRO_ACCESS_SECRET": &cfg.AccessSecret,
-		"ORRO_DEVICE_ID":     &cfg.DeviceID,
-		"ORRO_LOCAL_KEY":     &cfg.LocalKey,
-		"ORRO_LAN_IP":        &cfg.LANIP,
-		"ORRO_LAN_VERSION":   &cfg.LANVersion,
+		"ORRO_DEVICE_ID":   &cfg.DeviceID,
+		"ORRO_LOCAL_KEY":   &cfg.LocalKey,
+		"ORRO_LAN_IP":      &cfg.LANIP,
+		"ORRO_LAN_VERSION": &cfg.LANVersion,
 	}
 	for env, ptr := range pairs {
 		if v := os.Getenv(env); v != "" {
@@ -369,13 +334,10 @@ func applyFromEnv(cfg *Config) {
 // applyOverrides applies explicit CLI flag overrides.
 func applyOverrides(cfg *Config, overrides map[string]string) {
 	pairs := map[string]*string{
-		"endpoint":      &cfg.Endpoint,
-		"access_id":     &cfg.AccessID,
-		"access_secret": &cfg.AccessSecret,
-		"device_id":     &cfg.DeviceID,
-		"local_key":     &cfg.LocalKey,
-		"lan_ip":        &cfg.LANIP,
-		"lan_version":   &cfg.LANVersion,
+		"device_id":   &cfg.DeviceID,
+		"local_key":   &cfg.LocalKey,
+		"lan_ip":      &cfg.LANIP,
+		"lan_version": &cfg.LANVersion,
 	}
 	for k, ptr := range pairs {
 		if v, ok := overrides[k]; ok && v != "" {
@@ -424,15 +386,6 @@ func WriteConfigFile(values map[string]any, path string) (string, error) {
 
 func flattenFileConfig(fc fileConfig) map[string]any {
 	m := map[string]any{}
-	if fc.Endpoint != "" {
-		m["endpoint"] = fc.Endpoint
-	}
-	if fc.AccessID != "" {
-		m["access_id"] = fc.AccessID
-	}
-	if fc.AccessSecret != "" {
-		m["access_secret"] = fc.AccessSecret
-	}
 	if fc.DeviceID != "" {
 		m["device_id"] = fc.DeviceID
 	}
