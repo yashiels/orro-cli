@@ -91,10 +91,7 @@ func runConfigShow(_ *cobra.Command, _ []string) error {
 }
 
 func runConfigPath(_ *cobra.Command, _ []string) error {
-	path := flagConfig
-	if path == "" {
-		path = config.DefaultConfigPath()
-	}
+	path := config.EffectiveConfigPath(flagConfig)
 	fmt.Println(path)
 	return nil
 }

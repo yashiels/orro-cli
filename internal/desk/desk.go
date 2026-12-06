@@ -2,6 +2,7 @@
 package desk
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/binary"
 	"fmt"
@@ -50,28 +51,79 @@ func MovementCommands(action string, cfg *config.Config, target string) ([]tuya.
 }
 
 func Send(cfg *config.Config, commands []tuya.Command) (map[string]any, error) {
-	lan, err := tuya.NewLAN(cfg)
+	return sendVia(cfg, commands, "")
+}
+
+func sendVia(cfg *config.Config, commands []tuya.Command, path string) (map[string]any, error) {
+	var lanErr error
+	if path != "app" {
+		lan, err := tuya.NewLAN(cfg)
+		if err == nil {
+			err = lan.SendCodes(commands)
+			lan.Close()
+		}
+		if err == nil {
+			return map[string]any{"path": "lan", "result": "ok"}, nil
+		}
+		if path == "lan" {
+			return nil, err
+		}
+		lanErr = err
+	}
+	app, err := tuya.NewApp(cfg)
+	if err == nil {
+		dps := make(map[string]any, len(commands))
+		for _, command := range commands {
+			dp, ok := cfg.LANDPs[command.Code]
+			if !ok {
+				return nil, fmt.Errorf("no DP mapping for code %q", command.Code)
+			}
+			dps[fmt.Sprint(dp)] = command.Value
+		}
+		err = app.DPPublish(context.Background(), cfg.DeviceID, dps)
+	}
 	if err != nil {
+		if lanErr != nil {
+			return nil, fmt.Errorf("LAN: %v; app: %w", lanErr, err)
+		}
 		return nil, err
 	}
-	defer lan.Close()
-	if err := lan.SendCodes(commands); err != nil {
-		return nil, err
-	}
-	return map[string]any{"path": "lan", "result": "ok"}, nil
+	return map[string]any{"path": "app", "result": "ok"}, nil
 }
 
 func GetStatus(cfg *config.Config) (map[string]any, error) {
-	lan, err := tuya.NewLAN(cfg)
+	return statusVia(cfg, "")
+}
+
+func statusVia(cfg *config.Config, path string) (map[string]any, error) {
+	var lanErr error
+	if path != "app" {
+		lan, err := tuya.NewLAN(cfg)
+		if err == nil {
+			status, statusErr := lan.Status()
+			lan.Close()
+			if statusErr == nil {
+				return map[string]any{"path": "lan", "ip": lan.IP(), "version": lan.Version(), "status": status}, nil
+			}
+			err = statusErr
+		}
+		if path == "lan" {
+			return nil, err
+		}
+		lanErr = err
+	}
+	app, err := tuya.NewApp(cfg)
+	var status map[string]any
+	if err == nil {
+		status, err = app.DPGet(context.Background(), cfg.DeviceID)
+	}
 	if err != nil {
+		if lanErr != nil {
+			return nil, fmt.Errorf("LAN: %v; app: %w", lanErr, err)
+		}
 		return nil, err
 	}
-	defer lan.Close()
-	status, err := lan.Status()
-	if err != nil {
-		return nil, err
-	}
-	return map[string]any{"path": "lan", "ip": lan.IP(), "version": lan.Version(), "status": status}, nil
+	return map[string]any{"path": "app", "status": status}, nil
 }
 
 func GetPresets(cfg *config.Config) (map[string]any, error) {
@@ -82,6 +134,15 @@ func GetPresets(cfg *config.Config) (map[string]any, error) {
 	status := extractStatus(result)
 	if dps, ok := status["dps"].(map[string]any); ok {
 		status = dps
+	}
+	if result["path"] == "lan" && (status[fmt.Sprint(cfg.LANDPs["memory_height"])] == nil || status[fmt.Sprint(cfg.LANDPs["memory_location"])] == nil) {
+		appResult, err := statusVia(cfg, "app")
+		if err != nil {
+			cfg.Debug(fmt.Sprintf("presets: app status unavailable: %v", err))
+		}
+		for dp, value := range extractStatus(appResult) {
+			status[dp] = value
+		}
 	}
 	rawHeight, _ := status[fmt.Sprint(cfg.LANDPs["memory_height"])].(string)
 	heights := decodeMemoryHeights(rawHeight)
@@ -95,7 +156,7 @@ func GetPresets(cfg *config.Config) (map[string]any, error) {
 		heightCM = float64(h) / 10
 	}
 	if rawHeight == "" {
-		cfg.Info("device memory heights unavailable over LAN")
+		cfg.Info("device memory heights unavailable")
 	}
 	return map[string]any{
 		"configured": cfg.Presets, "device": heights, "device_cm": deviceCM,

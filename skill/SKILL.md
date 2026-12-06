@@ -143,3 +143,7 @@ orro sit                # recall sit preset (default mem1)
 - Config format is TOML (not YAML).
 - Commands exit non-zero on error and print a human-readable message to stderr.
 - Not affiliated with Orro or Tuya; works with most Tuya `sjz`-category standing desks via DP-code overrides.
+
+## Smart Life fallback
+
+Run `orro login` to scan a Smart Life QR code and sync desk credentials. Login selects exactly one device by configured `product_id`, or requires a single device in the account when unset. It preserves unrelated TOML settings. Desk commands stay LAN-first and fall back to the app session; `presets` also uses app status for memory heights missing over LAN. Session expiry requires another login. Sessions live at `os.UserConfigDir()/orro/session.json`, separately from the TOML config.

@@ -1,11 +1,16 @@
-package cmd_test
+package cmd
 
 import (
+	"bytes"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/yashiels/orro-cli/internal/config"
+	"github.com/yashiels/orro-cli/internal/tuya"
 )
 
 // orroBin finds or builds the test binary.
@@ -41,7 +46,7 @@ func TestHelp(t *testing.T) {
 	if err != nil {
 		t.Fatalf("--help failed: %v\n%s", err, out)
 	}
-	for _, want := range []string{"status", "up", "down", "stop", "sit", "stand", "goto", "height", "presets", "config"} {
+	for _, want := range []string{"status", "up", "down", "stop", "sit", "stand", "goto", "height", "presets", "config", "login"} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("--help output missing command %q", want)
 		}
@@ -93,4 +98,47 @@ func TestNoCommandPrintsHelp(t *testing.T) {
 	if !strings.Contains(string(out), "Usage:") {
 		t.Errorf("running orro with no command should print usage, got: %s", out)
 	}
+}
+
+func TestLoginRecoveryAmbiguity(t *testing.T) {
+	for _, tc := range []struct {
+		name, product string
+		devices       []tuya.AppDevice
+	}{
+		{name: "empty account"},
+		{name: "no product match", product: "desk", devices: []tuya.AppDevice{{DeviceID: "a", ProductID: "other", LocalKey: "secret"}}},
+		{name: "multiple product matches", product: "desk", devices: []tuya.AppDevice{{DeviceID: "a", ProductID: "desk", LocalKey: "secret"}, {DeviceID: "b", ProductID: "desk", LocalKey: "secret"}}},
+		{name: "multiple devices without product", devices: []tuya.AppDevice{{DeviceID: "a", ProductID: "desk", LocalKey: "secret"}, {DeviceID: "b", ProductID: "other", LocalKey: "secret"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config.toml")
+			original := []byte("device_id = 'original'\n")
+			if err := os.WriteFile(path, original, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			_, _, err := syncDevice(&config.Config{ProductID: tc.product}, tc.devices, path)
+			if err == nil {
+				t.Fatal("expected ambiguity error")
+			}
+			if strings.Contains(err.Error(), "secret") {
+				t.Fatal("error exposes local key")
+			}
+			got, err := os.ReadFile(path)
+			if err != nil || !bytes.Equal(got, original) {
+				t.Fatalf("config changed: %q, %v", got, err)
+			}
+		})
+	}
+	t.Run("deduplicate and persist product", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "config.toml")
+		device := tuya.AppDevice{DeviceID: "a", ProductID: "desk", LocalKey: "key"}
+		_, _, err := syncDevice(&config.Config{DeviceID: "a", LocalKey: "key"}, []tuya.AppDevice{device, device}, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := os.ReadFile(path)
+		if err != nil || !strings.Contains(string(got), `product_id = "desk"`) {
+			t.Fatalf("product not persisted: %s, %v", got, err)
+		}
+	})
 }

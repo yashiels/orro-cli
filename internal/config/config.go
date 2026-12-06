@@ -51,6 +51,7 @@ var SecretFields = map[string]bool{
 // fileConfig mirrors the TOML file structure for unmarshalling.
 type fileConfig struct {
 	DeviceID   string            `toml:"device_id"`
+	ProductID  string            `toml:"product_id"`
 	LocalKey   string            `toml:"local_key"`
 	LANIP      string            `toml:"lan_ip"`
 	LANVersion string            `toml:"lan_version"`
@@ -67,6 +68,7 @@ type opSection struct {
 // Config holds the fully resolved runtime configuration.
 type Config struct {
 	DeviceID   string
+	ProductID  string
 	LocalKey   string
 	LANIP      string
 	LANVersion string
@@ -96,6 +98,7 @@ func (c *Config) Info(msg string) {
 func (c *Config) ToMap(redact bool) map[string]any {
 	m := map[string]any{
 		"device_id":   c.DeviceID,
+		"product_id":  c.ProductID,
 		"local_key":   orNA(c.LocalKey),
 		"lan_ip":      orNA(c.LANIP),
 		"lan_version": orNA(c.LANVersion),
@@ -128,6 +131,16 @@ func DefaultConfigPath() string {
 	return filepath.Join(base, "orro", "config.toml")
 }
 
+func EffectiveConfigPath(path string) string {
+	if path == "" {
+		path = os.Getenv("ORRO_CONFIG")
+	}
+	if path == "" {
+		path = DefaultConfigPath()
+	}
+	return path
+}
+
 // LoadOptions controls Config.Load behaviour.
 type LoadOptions struct {
 	ConfigPath         string
@@ -156,13 +169,7 @@ func Load(opts LoadOptions) (*Config, error) {
 	}
 
 	// Layer 3: config file.
-	configPath := opts.ConfigPath
-	if configPath == "" {
-		configPath = os.Getenv("ORRO_CONFIG")
-	}
-	if configPath == "" {
-		configPath = DefaultConfigPath()
-	}
+	configPath := EffectiveConfigPath(opts.ConfigPath)
 	if err := applyFromFile(cfg, configPath); err != nil {
 		cfg.Debug(fmt.Sprintf("config file: %v", err))
 	}
@@ -179,7 +186,6 @@ func Load(opts LoadOptions) (*Config, error) {
 		var missing []string
 		for _, pair := range [][2]string{
 			{"device_id", cfg.DeviceID},
-			{"local_key", cfg.LocalKey},
 		} {
 			if pair[1] == "" {
 				missing = append(missing, pair[0])
@@ -264,6 +270,9 @@ func applyFromFile(cfg *Config, path string) error {
 		return fmt.Errorf("parse %s: %w", path, err)
 	}
 
+	if fc.ProductID != "" {
+		cfg.ProductID = fc.ProductID
+	}
 	if fc.DeviceID != "" {
 		cfg.DeviceID = fc.DeviceID
 	}
@@ -348,66 +357,33 @@ func applyOverrides(cfg *Config, overrides map[string]string) {
 
 // WriteConfigFile writes values to the TOML config file, merging with existing content.
 func WriteConfigFile(values map[string]any, path string) (string, error) {
-	if path == "" {
-		path = DefaultConfigPath()
-	}
-
-	// Read existing.
+	path = EffectiveConfigPath(path)
 	existing := map[string]any{}
-	if _, err := os.Stat(path); err == nil {
-		var fc fileConfig
-		if _, err2 := toml.DecodeFile(path, &fc); err2 == nil {
-			// Flatten to map for merging.
-			existing = flattenFileConfig(fc)
-		}
+	if _, err := toml.DecodeFile(path, &existing); err != nil && !os.IsNotExist(err) {
+		return "", err
 	}
-
-	// Merge.
 	for k, v := range values {
 		existing[k] = v
 	}
-
-	// Write.
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return "", err
 	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	f, err := os.CreateTemp(filepath.Dir(path), ".config-*")
 	if err != nil {
 		return "", err
 	}
-	defer f.Close()
-
-	enc := toml.NewEncoder(f)
-	if err := enc.Encode(existing); err != nil {
+	defer os.Remove(f.Name())
+	if err := toml.NewEncoder(f).Encode(existing); err != nil {
+		_ = f.Close()
+		return "", err
+	}
+	if err := f.Close(); err != nil {
+		return "", err
+	}
+	if err := os.Rename(f.Name(), path); err != nil {
 		return "", err
 	}
 	return path, nil
-}
-
-func flattenFileConfig(fc fileConfig) map[string]any {
-	m := map[string]any{}
-	if fc.DeviceID != "" {
-		m["device_id"] = fc.DeviceID
-	}
-	if fc.LocalKey != "" {
-		m["local_key"] = fc.LocalKey
-	}
-	if fc.LANIP != "" {
-		m["lan_ip"] = fc.LANIP
-	}
-	if fc.LANVersion != "" {
-		m["lan_version"] = fc.LANVersion
-	}
-	if len(fc.LANDPs) > 0 {
-		m["lan_dps"] = fc.LANDPs
-	}
-	if len(fc.Presets) > 0 {
-		m["presets"] = fc.Presets
-	}
-	if fc.OP.Item != "" || fc.OP.Vault != "" {
-		m["op"] = fc.OP
-	}
-	return m
 }
 
 func copyIntMap(m map[string]int) map[string]int {

@@ -53,7 +53,7 @@ func GoToHeight(cfg *config.Config, cm float64) (map[string]any, error) {
 		return nil, err
 	}
 
-	if _, err := Send(cfg, moveCommands); err != nil {
+	if _, err := sendVia(cfg, moveCommands, path); err != nil {
 		return nil, fmt.Errorf("height: start movement: %w", err)
 	}
 
@@ -67,13 +67,13 @@ func GoToHeight(cfg *config.Config, cm float64) (map[string]any, error) {
 
 	defer func() {
 		// Always send stop, even if we error out.
-		_, _ = Send(cfg, stopCommands)
+		_, _ = sendVia(cfg, stopCommands, path)
 	}()
 
 	for time.Since(started) < heightTimeout {
 		time.Sleep(pollInterval)
 
-		sp, err := GetStatus(cfg)
+		sp, err := statusVia(cfg, path)
 		if err != nil {
 			cfg.Debug(fmt.Sprintf("height: poll error: %v", err))
 			continue

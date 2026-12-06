@@ -1,10 +1,14 @@
 package config_test
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/BurntSushi/toml"
 
 	"github.com/yashiels/orro-cli/internal/config"
 )
@@ -222,6 +226,7 @@ func TestWriteConfigFileMerge(t *testing.T) {
 	_, err := config.WriteConfigFile(map[string]any{
 		"lan_ip":    "192.0.2.2",
 		"device_id": "dev1",
+		"custom":    map[string]any{"keep": "yes"},
 	}, path)
 	if err != nil {
 		t.Fatalf("initial WriteConfigFile error: %v", err)
@@ -232,6 +237,14 @@ func TestWriteConfigFileMerge(t *testing.T) {
 	}, path)
 	if err != nil {
 		t.Fatalf("merge WriteConfigFile error: %v", err)
+	}
+
+	var contents map[string]any
+	if _, err := toml.DecodeFile(path, &contents); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(contents["custom"], map[string]any{"keep": "yes"}) {
+		t.Fatalf("unrelated table lost: %v", contents)
 	}
 
 	// Load and verify merge.
@@ -274,5 +287,21 @@ func TestLoadOverrides(t *testing.T) {
 	// Non-overridden fields should come from env.
 	if cfg.LocalKey != "env_id" {
 		t.Errorf("LocalKey = %q, want env_id", cfg.LocalKey)
+	}
+}
+
+func TestWriteMalformedConfig(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	original := []byte("device_id = [broken")
+	if err := os.WriteFile(path, original, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ORRO_CONFIG", path)
+	if _, err := config.WriteConfigFile(map[string]any{"device_id": "replacement"}, ""); err == nil {
+		t.Fatal("expected malformed TOML error")
+	}
+	got, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(got, original) {
+		t.Fatalf("malformed config changed: %q, %v", got, err)
 	}
 }

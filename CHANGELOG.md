@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — Smart Life app API (#28)
+
+- Add `orro login` with a terminal QR code, session storage and explicit desk credential recovery.
+- Fall back from LAN to the Smart Life app API; use app status for memory presets absent from LAN.
+- Pin height movement, polling and stop to the initial transport. Preserve unrelated TOML keys during atomic credential sync.
+- Release only after both #27 and #28 have merged.
+
 ## Unreleased
 
 - Remove Tuya IoT OpenAPI credentials and fallback, including `--cloud`.

@@ -1,0 +1,43 @@
+{
+  "source": "tuya-mobile 1.2.0; fixed inputs; generated once",
+  "request_id": "00112233-4455-4677-8899-aabbccddeeff",
+  "ecode": "fixture-ecode",
+  "nonce_hex": "000102030405060708090a0b",
+  "key": "03531455e39672d1",
+  "chkey": "ec9709a4",
+  "payload": {
+    "devId": "fixture-device",
+    "gwId": "fixture-device",
+    "dps": "{\"150\":false,\"151\":false}"
+  },
+  "encrypted": "AAECAwQFBgcICQoLviiNsd13afBVQXY3hDCCWxyCQIvfDTGc2EpeOaOuQ4kiuFcUiGV9aH14zDPwkMsv5W8NLVAWl7MYQqvgHW76uEcaF/O9SHgGn0rSZpoP+Buc2NKT97/uxq2YotUlzBEelsgixULke4w=",
+  "params": {
+    "a": "thing.m.device.dp.publish",
+    "v": "1.0",
+    "clientId": "ekmnwp9f5pnh3trdtpgy",
+    "os": "Android",
+    "appVersion": "7.10.0",
+    "channel": "sdk",
+    "osSystem": "14",
+    "sdkVersion": "7.9.0",
+    "deviceCoreVersion": "7.9.0",
+    "platform": "SM-M115F",
+    "timeZoneId": "UTC",
+    "cp": "gzip",
+    "nd": "1",
+    "lang": "en",
+    "ttid": "sdk_international@ekmnwp9f5pnh3trdtpgy",
+    "et": "3",
+    "chKey": "ec9709a4",
+    "deviceId": "fixture-install",
+    "time": "1796550000",
+    "requestId": "00112233-4455-4677-8899-aabbccddeeff",
+    "postData": "AAECAwQFBgcICQoLviiNsd13afBVQXY3hDCCWxyCQIvfDTGc2EpeOaOuQ4kiuFcUiGV9aH14zDPwkMsv5W8NLVAWl7MYQqvgHW76uEcaF/O9SHgGn0rSZpoP+Buc2NKT97/uxq2YotUlzBEelsgixULke4w=",
+    "appRnVersion": "7.8",
+    "sid": "fixture-sid"
+  },
+  "canonical": "a=thing.m.device.dp.publish||appVersion=7.10.0||chKey=ec9709a4||clientId=ekmnwp9f5pnh3trdtpgy||deviceId=fixture-install||et=3||lang=en||os=Android||postData=94ea68737ffabdf81efa651950a67ba5||requestId=00112233-4455-4677-8899-aabbccddeeff||sid=fixture-sid||time=1796550000||ttid=sdk_international@ekmnwp9f5pnh3trdtpgy||v=1.0",
+  "sign": "74b6b73ad2d656f2faa8f47e0149fe05f4766c2c24d73cf906c04d22a486125e",
+  "response": "AAECAwQFBgcICQoL2oHh1Ks+DdJtnDt31gnyKfTj2BOtZFL5usRPyv4M2/eAh2DhAa27yQ==",
+  "decrypted": true
+}

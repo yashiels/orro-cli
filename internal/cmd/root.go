@@ -23,7 +23,7 @@ var rootCmd = &cobra.Command{
 	Short: "Control your Tuya-based standing desk from the terminal",
 	Long: `orro — Control your Tuya-based standing desk from the terminal.
 
-Local control via the native Tuya LAN protocol.`,
+LAN-first control with Smart Life app API fallback. Run orro login to connect your account.`,
 	Version:       config.Version,
 	SilenceErrors: true,
 	SilenceUsage:  true,

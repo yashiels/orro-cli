@@ -13,7 +13,7 @@
 ## Features
 
 - **Single static binary** — no Python runtime, virtualenv, or pip required; ships via Homebrew
-- **LAN control** — local control via the native Tuya protocol
+- **LAN-first control** — native Tuya protocol with Smart Life app API fallback
 - **Tuya v3.3 + v3.4 native** — implements AES-128-ECB and HMAC-SHA256 session negotiation directly; no tinytuya dependency
 - **Exact height targeting** — `orro height 110` drives the desk to 110 cm and stops; no manual hold required
 - **Memory presets** — `orro sit` / `orro stand` recall named slots; `orro goto mem2` hits any slot directly
@@ -108,6 +108,7 @@ orro height 110
 
 | Command               | Description                                                    |
 |-----------------------|----------------------------------------------------------------|
+| `orro login`          | Scan a Smart Life QR code and sync desk credentials |
 | `orro config init`    | Interactive first-time setup wizard; prints a template if not a TTY |
 | `orro config show`    | Print current resolved config (secrets redacted)              |
 | `orro config path`    | Print the config file path in use                             |
@@ -151,6 +152,8 @@ Settings are resolved in this order (highest wins):
 
 Default location: `~/.config/orro/config.toml` (created with `0600` permissions).
 Override with `ORRO_CONFIG` or `--config <path>`.
+
+Smart Life sessions are stored separately at `os.UserConfigDir()/orro/session.json` with `0600` permissions: `~/Library/Application Support/orro/session.json` on macOS, or `$XDG_CONFIG_HOME/orro/session.json` (default `~/.config/orro/session.json`) on Linux. The installation ID is reused across logins. Sessions are not stored in 1Password; on expiry, run `orro login` again.
 
 ```toml
 device_id = "your_device_id"
@@ -196,7 +199,11 @@ No config file is needed when 1Password is configured.
 
 ## Getting device credentials
 
-Set your desk device ID and local key with `orro config init`. Keep these credentials private.
+Run `orro login`, scan the terminal QR code with Smart Life, and confirm in the app. Login saves the session and syncs only `device_id`, `local_key`, and `product_id` to the effective TOML file, preserving unrelated settings.
+
+With `product_id` configured, exactly one device must match it across all homes. Without it, the account must contain exactly one device. Ambiguous recovery lists device names, IDs and product IDs, returns an error, and leaves the TOML file unchanged. Login does not move the desk.
+
+You can also set a device ID and local key with `orro config init`. Desk commands require a device ID; the local key is required only for LAN control. Keep these credentials private.
 
 ---
 
@@ -204,7 +211,7 @@ Set your desk device ID and local key with `orro config init`. Keep these creden
 
 ### LAN control
 
-`orro` connects directly to the desk on TCP port 6668 using its device ID and local key. A failed LAN connection returns an error. Device memory heights may be unavailable over LAN.
+`orro` connects directly to the desk on TCP port 6668 using its device ID and local key. If LAN fails, it uses the session created by `orro login` to call the Smart Life Android app API. A successful LAN operation does not load the session. `orro presets` reads app DP 159/155 when LAN does not provide device memory heights or the selected memory slot.
 
 ### Tuya LAN protocol
 
@@ -216,7 +223,7 @@ The LAN path implements the Tuya binary protocol directly:
 
 ### Height targeting
 
-`orro height <cm>` issues a move command then polls `height_display` (DP 152 by default) at 500 ms intervals until the desk reaches the target within ±5 mm, then sends stop.
+`orro height <cm>` issues a move command then polls `height_display` (DP 152 by default) at 500 ms intervals until the desk reaches the target within ±5 mm, then sends stop. The initial status chooses the transport for movement, every poll and the deferred stop.
 
 ### DP codes
 
@@ -239,6 +246,8 @@ make release                 # cross-compile all targets
 
 ### Release process
 
+Merge both the IoT-cloud removal (#27) and app API fallback (#28) before creating a release tag.
+
 Push a `v*` tag. The release workflow cross-compiles for Darwin (amd64/arm64), Linux (amd64/arm64), and Windows (amd64), creates a GitHub release with tarballs, then dispatches a tap update to `yashiels/homebrew-tap`.
 
 ---
@@ -252,3 +261,5 @@ Tested with **Orro** standing desks. Should work with any Tuya-based standing de
 ## License
 
 MIT — [Yashiel Sookdeo](https://github.com/yashiels)
+
+The Smart Life signer and wire protocol are ported from tuya-mobile 1.2.0 (MIT). See [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).

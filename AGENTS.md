@@ -43,7 +43,9 @@ make ci    # lint + test
 ## Key Design Decisions
 
 - **Single static binary** — no Python/pip/venv; ships via Homebrew or pre-built tarball
-- **LAN control**: native Tuya LAN protocol with device ID and local key
+- **LAN-first control**: native Tuya LAN protocol with device ID and local key; Smart Life app API fallback after explicit `orro login`
+- **App API**: `internal/tuya/appapi.go` signs/encrypts requests; `appapi_auth.go` handles QR/session storage; `internal/cmd/login.go` syncs credentials
+- **Session**: `os.UserConfigDir()/orro/session.json`, atomic 0600; height targeting pins its initial transport
 - **Config layering**: CLI flags > env vars > TOML file > 1Password > defaults
 - **No async**: synchronous throughout; desk operations are inherently sequential
 - **DP codes are desk-specific**: defaults work for Orro desks; override via config for other Tuya `sjz` devices
