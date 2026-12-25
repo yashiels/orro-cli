@@ -123,6 +123,7 @@ func (c *AppClient) WaitQR(ctx context.Context, token string) error {
 				MobileURL string `json:"mobileApiUrl"`
 			} `json:"domain"`
 		}
+		c.cfg.Debug("QRSHAPE " + shapeOf(raw))
 		if json.Unmarshal(raw, &login) != nil || login.SID == "" {
 			continue
 		}
